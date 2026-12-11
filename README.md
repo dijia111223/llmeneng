@@ -12,16 +12,17 @@
 | 0 | 多层 KV Cache：预分配、按层读写、位置管理、显存统计 | 已实现 |
 | 1 | prefill／decode 因果注意力、GQA、与全量重算对拍 | 已实现 |
 | 2 | PagedAttention：BlockTable、按需分配、空闲回收 | 已实现（CPU 参考实现，`paged.py`） |
-| 3 | Triton 分页 attention kernel 与 roofline 分析 | 后续开发 |
+| 3 | Triton 分页 attention kernel 与 roofline 分析 | 已实现（`paged_triton.py`，需 CUDA 环境） |
 | 4 | 投机解码：草稿模型与接受率感知准入 | 后续开发 |
 
-当前 KV Cache 使用 PyTorch 张量实现，尚未声称是完整模型服务框架或自定义 CUDA／Triton 推理内核。分页实现的 attention 目前只支持单序列（B=1），块表管理可支持多序列交错分配与回收。
+当前 KV Cache 使用 PyTorch 张量实现，尚未声称是完整模型服务框架。分页 attention 的 CPU 参考实现只支持单序列（B=1），Triton kernel 支持多条序列同批（块表按序列不同）；块表管理可支持多序列交错分配与回收。
 
 ## 仓库结构
 
 ```text
 kv.py                            多层 KV Cache、GQA 与因果注意力
-paged.py                         分页 KV Cache：块表、按需分配、空闲回收、分页注意力
+paged.py                         分页 KV Cache：块表、按需分配、空闲回收、分页注意力（CPU 参考）
+paged_triton.py                  分页 attention 的 Triton kernel：块表寻址、GQA、在线 softmax、吞吐测试
 check_stage1.py                  多层形状、层间隔离、位置推进和显存验收
 foundations/
   mnist.py                       MNIST 训练与测试流程（基础学习阶段）
@@ -50,6 +51,12 @@ python check_stage1.py
 python paged.py
 ```
 
+运行 Triton kernel（需要带 CUDA 的 PyTorch 和 Triton；纯 CPU 环境下会打印 skip）：
+
+```bash
+python paged_triton.py
+```
+
 验收覆盖：
 
 - `4 Q heads / 4 KV heads` 与 `4 Q heads / 2 KV heads`
@@ -58,6 +65,7 @@ python paged.py
 - Cache 路径与全量重算的逐元素对拍
 - `nbytes` 显存统计
 - 分页：跨块边界的对拍、按需分配、块回收与复用
+- Triton：多条序列连续生成逐 token 对拍、两条序列同批 GQA 对拍、批量 decode 吞吐
 
 在 `4/2` 配置下，K／V 缓存规模为 `4/4` 配置的 50%。
 
