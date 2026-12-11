@@ -16,5 +16,13 @@
   ctx=512/1024 约 71%/82% 峰值带宽，ctx=2048 约 60%，ctx=128 约 43%（单步太小，launch 开销占比高）
 - BLOCK_N 试了 16/32/64/128：64 最快；128 掉到约 131 GB/s，寄存器压力上来了
 - 没做的：split-K（长上下文下 CTA 只有 B×H 个，SM 吃不满）；fp16/bf16；接入上层生成循环
+## 12.11，spec_demo.py：投机解码独立 demo（AI 起草，没接进引擎）
+- 贪心版：draft 提 K 个 token，target 一次前向验 K+1 个（输入 = 上轮最后 token + 草稿），第一个不一致的位置用 target 的 token 顶上；输出与 target 逐 token 贪心完全一致
+- cache 同步：每轮把 target/draft 的 pos 截到 len(context)-1，下一轮 verify 的第一个 token 就是上一轮最后吐出的 token，不用额外前向
+- 随机版：draft 采样 q、target 给 p，按 min(1,p/q) 接受；拒绝就从 normalize(max(p-q,0)) 重采 —— 200k 合成样本 TV=0.0032，1.5k 模型样本 TV=0.0059
+- draft 必须在 target 的输出上蒸馏；直接在原文本上训，接受率只有 20% 左右（两个模型各背各的窗口，argmax 对不齐）
+- 蒸馏到位时贪心接受率 100%（上限）；随机模式下 96% 左右
+- CPU 上墙钟没收益（draft 前向 + Python 开销和 target 同量级），省下来的是 target 前向次数（约 5x）；到 GPU 上 target 前向主导时才会变成墙钟收益
+
 
 
