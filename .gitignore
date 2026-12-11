@@ -1,9 +1,18 @@
 __pycache__/
 *.pyc
 *.log
-*.pt
-*.pth
+.pytest_cache/
+.vscode/
+
+# Python environments
 .venv/
 venv/
-cann/ops-nn/
+
+# Datasets and model artifacts
+data/
+*.pt
+*.pth
+*.safetensors
+
+# Local CANN workspace
 cann/
